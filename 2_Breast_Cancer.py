@@ -1,70 +1,60 @@
-"""Classification project: benign or malignant."""
+"""Classification page: predict a category."""
 
+import plotly.graph_objects as go
 import streamlit as st
 
-from mlops_lab import charts, ui
 from mlops_lab.config import DISCLAIMER
-from mlops_lab.data import load_cancer
-from mlops_lab.eda_ui import show_eda
 from mlops_lab.predict import load_metrics
+from mlops_lab.ui import input_form, predict_or_explain, show_candidates, show_source, tidy
 
-TARGET = "malignant"
-CLASSES = ["benign", "malignant"]
-
+st.set_page_config(page_title="Breast cancer", page_icon="🔬")
+show_source()
 st.title("Breast cancer classification")
 st.warning(DISCLAIMER)
 st.write("Classify a tumour as benign or malignant from ten cell measurements.")
 
 
-@st.cache_data
-def get_data():
-    """Cache the data, because Streamlit reruns this file on every click."""
-    return load_cancer()
-
-
-@st.fragment
-def show_predict():
-    """Form, result and what-if chart."""
-    st.button(
-        "Fill in a random real case",
-        on_click=ui.load_example,
-        args=("classification", get_data(), TARGET),
-        key="classification_random",
+def confusion_chart(matrix):
+    """Show correct and wrong predictions for each class."""
+    classes = ["benign", "malignant"]
+    figure = go.Figure(
+        go.Heatmap(
+            z=matrix,
+            x=classes,
+            y=classes,
+            xgap=2,
+            ygap=2,
+            showscale=False,
+            # Light shades only, so the dark numbers stay readable in every cell.
+            colorscale=[[0, "#eef5fe"], [1, "#84b9f3"]],
+            text=matrix,
+            texttemplate="%{text}",
+            textfont_size=20,
+            hovertemplate="Actual: %{y}<br>Predicted: %{x}<br>%{z} cases<extra></extra>",
+        )
     )
-    values = ui.input_form("classification")
-    result = ui.predict_or_explain("classification", values) if values else None
-    if not result:
-        return
-    cells = st.columns(3)
-    cells[0].metric("Prediction", result["diagnosis"].capitalize())
-    cells[1].metric("Probability of malignant", f"{result['probability_malignant']:.0%}")
-    actual = ui.true_answer("classification", values)
-    if actual is not None:
-        cells[2].metric("Real diagnosis", CLASSES[int(actual)].capitalize())
-    ui.show_what_if(
-        "classification",
-        values,
-        lambda model, table: model.predict_proba(table)[:, 1],
-        "Probability of malignant",
-        (0, 1),
+    figure.update_layout(
+        title="Confusion matrix (test data)",
+        xaxis_title="Predicted",
+        yaxis_title="Actual",
     )
+    figure.update_yaxes(autorange="reversed")
+    return tidy(figure)
 
 
-explore, results, predict = st.tabs(ui.TABS)
-with explore:
-    data = get_data()
-    named = data.assign(diagnosis=data[TARGET].map(dict(enumerate(CLASSES))))
-    show_eda(named.drop(columns=TARGET), "cancer_eda", "diagnosis")
-with results:
-    metrics = load_metrics("classification")
-    st.success(f"Selected model: {metrics['selected_model']}")
-    ui.show_candidates(metrics, "cancer")
-    st.caption(
-        "Precision: of the cases called malignant, how many were. "
-        "Recall: of the malignant cases, how many were found. F1 combines both."
-    )
-    names = list(metrics["candidates"])
-    shown = st.selectbox("Confusion matrix of", names, names.index(metrics["selected_model"]))
-    st.plotly_chart(charts.confusion(metrics["candidates"][shown]["confusion_matrix"], CLASSES))
-with predict:
-    show_predict()
+values = input_form("classification")
+result = predict_or_explain("classification", values) if values else None
+if result:
+    left, right = st.columns(2)
+    left.metric("Prediction", result["diagnosis"].capitalize())
+    right.metric("Probability of malignant", f"{result['probability_malignant']:.0%}")
+
+metrics = load_metrics("classification")
+show_candidates(metrics)
+st.caption(
+    "Precision: of the cases called malignant, how many were. "
+    "Recall: of the malignant cases, how many were found. F1 combines both."
+)
+st.plotly_chart(
+    confusion_chart(metrics["candidates"][metrics["selected_model"]]["confusion_matrix"])
+)
