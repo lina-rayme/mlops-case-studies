@@ -1,0 +1,28 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# MLflow experiment history stays on each student's machine
+mlflow.db
+mlruns/
+
+# Never commit secrets
+.env
+.streamlit/secrets.toml
+
+# Contains exercise answers
+docs/LECTURER_GUIDE.md
+mlops-lab.zip
+
+# Python temporary files
+*.pyo
+*.pyd
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Local environment
+venv/
